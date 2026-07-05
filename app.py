@@ -1,6 +1,7 @@
 import streamlit as st
 import mysql.connector
 import pandas as pd
+import matplotlib.pyplot as plt
 
 # ---------------- DATABASE CONNECTION ----------------
 connection = mysql.connector.connect(
@@ -24,58 +25,38 @@ CREATE TABLE IF NOT EXISTS transactions (
 )
 """)
 
-# ---------------- APP UI ----------------
 st.title("💰 Expense Tracker App")
 
+# ---------------- SIDEBAR MENU ----------------
 menu = st.sidebar.selectbox(
-    "Choose Option",
-    ["Add Expense", "Add Income", "View Transactions"]
+    "Menu",
+    ["Add Transaction", "View Transactions", "Summary", "Delete Transaction"]
 )
 
-# ---------------- ADD EXPENSE ----------------
-if menu == "Add Expense":
-    st.subheader("Add Expense")
+# ---------------- ADD TRANSACTION ----------------
+if menu == "Add Transaction":
+    st.subheader("Add Income / Expense")
 
-    date = st.date_input("Select Date")
-    category = st.text_input("Category (Food, Travel, etc)")
+    date = st.date_input("Date")
+    t_type = st.selectbox("Type", ["Income", "Expense"])
+    category = st.text_input("Category")
     amount = st.number_input("Amount", min_value=0.0)
     note = st.text_input("Note")
 
-    if st.button("Add Expense"):
+    if st.button("Add"):
         query = """
         INSERT INTO transactions (transaction_date, type, category, amount, note)
         VALUES (%s, %s, %s, %s, %s)
         """
-        values = (date, "Expense", category, amount, note)
+        values = (date, t_type, category, amount, note)
 
         cursor.execute(query, values)
         connection.commit()
 
-        st.success("Expense Added Successfully!")
+        st.success("Transaction Added Successfully!")
 
-# ---------------- ADD INCOME ----------------
-if menu == "Add Income":
-    st.subheader("Add Income")
-
-    date = st.date_input("Select Date")
-    category = st.text_input("Source (Salary, Bonus, etc)")
-    amount = st.number_input("Amount", min_value=0.0)
-    note = st.text_input("Note")
-
-    if st.button("Add Income"):
-        query = """
-        INSERT INTO transactions (transaction_date, type, category, amount, note)
-        VALUES (%s, %s, %s, %s, %s)
-        """
-        values = (date, "Income", category, amount, note)
-
-        cursor.execute(query, values)
-        connection.commit()
-
-        st.success("Income Added Successfully!")
-
-# ---------------- VIEW DATA ----------------
-if menu == "View Transactions":
+# ---------------- VIEW TRANSACTIONS ----------------
+elif menu == "View Transactions":
     st.subheader("All Transactions")
 
     cursor.execute("SELECT * FROM transactions")
@@ -87,3 +68,42 @@ if menu == "View Transactions":
     )
 
     st.dataframe(df)
+
+# ---------------- SUMMARY DASHBOARD ----------------
+elif menu == "Summary":
+    st.subheader("📊 Summary Dashboard")
+
+    cursor.execute("SELECT SUM(amount) FROM transactions WHERE type='Income'")
+    income = cursor.fetchone()[0] or 0
+
+    cursor.execute("SELECT SUM(amount) FROM transactions WHERE type='Expense'")
+    expense = cursor.fetchone()[0] or 0
+
+    balance = income - expense
+
+    st.write(f"💰 Total Income: ₹{income}")
+    st.write(f"💸 Total Expense: ₹{expense}")
+    st.write(f"📊 Balance: ₹{balance}")
+
+    # Chart
+    labels = ['Income', 'Expense']
+    values = [income, expense]
+
+    fig, ax = plt.subplots()
+    ax.bar(labels, values)
+
+    st.pyplot(fig)
+
+# ---------------- DELETE TRANSACTION ----------------
+elif menu == "Delete Transaction":
+    st.subheader("Delete Transaction")
+
+    del_id = st.number_input("Enter Transaction ID", min_value=1, step=1)
+
+    if st.button("Delete"):
+        cursor.execute("DELETE FROM transactions WHERE id=%s", (del_id,))
+        connection.commit()
+        st.success("Transaction Deleted Successfully!")
+
+# ---------------- CLOSE CONNECTION ----------------
+connection.close()
